@@ -25,7 +25,13 @@ const TriggerCard = ({ children, ...props }) => {
     setExpanded(previousExpanded => !previousExpanded);
   }, []);
   const summary = !expanded
-    ? getTriggerSummary(props.trigger, props.intl.dictionary, props.deviceFeatures, props.names)
+    ? getTriggerSummary(
+        props.trigger,
+        props.intl.dictionary,
+        props.deviceFeatures,
+        props.names,
+        get(props, 'user.language') || 'en'
+      )
     : null;
   // a trigger declared by an external integration is titled by its manifest
   // label; an orphan one (uninstalled, key removed) keeps the generic label
@@ -61,6 +67,7 @@ const TriggerCard = ({ children, ...props }) => {
               type="button"
               onClick={deleteTriggerFromList(props.deleteTrigger, props.index)}
               class={cx('card-options-remove mr-4', style.cardOptionButton)}
+              data-cy={`delete-trigger-${props.index}`}
               aria-label={<Text id="editScene.deleteTriggerButton" />}
             >
               <i class="fe fe-x" />
