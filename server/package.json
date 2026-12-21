@@ -43,7 +43,8 @@
       "*.db",
       "*.db-wal",
       "*.db-shm",
-      "*.duckdb"
+      "*.duckdb",
+      "./gladys-data/**"
     ]
   },
   "c8": {

@@ -7,6 +7,7 @@ const logger = require('../../utils/logger');
 const { EVENTS, ANY_CHANGE_OPERATOR, TIME_RANGE_EVENTS } = require('../../utils/constants');
 const { compare } = require('../../utils/compare');
 const { isInTimeRanges, resolveTriggerTimeRanges } = require('../../utils/timeRanges');
+const { mqttTopicMatches } = require('../../services/mqtt/lib/mqttTopicMatches');
 
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
@@ -152,11 +153,22 @@ const matchDeviceNewState = (self, sceneSelector, event, trigger) => {
     );
     // Create a timeout
     const timeoutId = setTimeout(() => {
-      const lastValue = self.stateManager.get('deviceFeature', event.device_feature).last_value;
+      // The feature may be gone when the timer fires (its device was deleted in the
+      // meantime): there is nothing left to check, and the timer has to be dropped or
+      // its key would stay in the map and a feature re-created with the same selector
+      // could never start a new timer again
+      const deviceFeature = self.stateManager.get('deviceFeature', event.device_feature);
+      if (!deviceFeature) {
+        logger.info(
+          `Scene trigger device.new-state: feature ${event.device_feature} no longer exists, dropping the timer.`,
+        );
+        self.checkTriggersDurationTimer.delete(triggerDurationKey);
+        return;
+      }
       self.event.emit(EVENTS.TRIGGERS.CHECK, {
         ...cloneDeep(event),
         previous_value: event.last_value,
-        last_value: lastValue,
+        last_value: deviceFeature.last_value,
         for_duration_finished: true,
         trigger_duration_key: triggerDurationKey,
       });
@@ -218,8 +230,27 @@ const matchDeviceMultiState = (self, sceneSelector, event, trigger) => {
   return false;
 };
 
+// What a device state trigger hands to the actions: the event that fired it, completed with
+// the device and the feature it comes from ({{triggerEvent.device.name}},
+// {{triggerEvent.deviceFeature.name}}), so that one scene watching several features can tell
+// which one started it. Both are read in RAM. An event about a feature the state does not
+// hold is handed over as it is.
+const buildDeviceNewStateTriggerEvent = (self, event) => {
+  const deviceFeature = self.stateManager.get('deviceFeature', event.device_feature);
+  if (!deviceFeature) {
+    return event;
+  }
+  const device = self.stateManager.get('deviceById', deviceFeature.device_id) || {};
+  return {
+    ...event,
+    device: { name: device.name, selector: device.selector },
+    deviceFeature: { name: deviceFeature.name, selector: event.device_feature },
+  };
+};
+
 const triggersFunc = {
-  [EVENTS.DEVICE.NEW_STATE]: matchDeviceNewState,
+  [EVENTS.DEVICE.NEW_STATE]: (self, sceneSelector, event, trigger) =>
+    matchDeviceNewState(self, sceneSelector, event, trigger) && buildDeviceNewStateTriggerEvent(self, event),
   [EVENTS.DEVICE.MULTI_STATE]: matchDeviceMultiState,
   [EVENTS.TIME.CHANGED]: (self, sceneSelector, event, trigger) => {
     if (event.key !== trigger.key) {
@@ -296,8 +327,15 @@ const triggersFunc = {
   [EVENTS.ALARM.PANIC]: (self, sceneSelector, event, trigger) => event.house === trigger.house,
   [EVENTS.ALARM.TOO_MANY_CODES_TESTS]: (self, sceneSelector, event, trigger) => event.house === trigger.house,
   [EVENTS.SYSTEM.START]: () => true,
+  // the trigger topic is subscribed as a filter, so it can contain "+" and "#" wildcards.
+  // An event coming from a subscription names its filter (topic_filter): only the
+  // triggers on that filter match, so overlapping filters do not run a scene twice.
   [EVENTS.MQTT.RECEIVED]: (self, sceneSelector, event, trigger) =>
-    event.topic === trigger.topic && (!trigger.message || trigger.message === event.message),
+    typeof event.topic === 'string' &&
+    typeof trigger.topic === 'string' &&
+    (event.topic_filter === undefined || event.topic_filter === trigger.topic) &&
+    mqttTopicMatches(trigger.topic, event.topic) &&
+    (!trigger.message || trigger.message === event.message),
   [EVENTS.WEATHER.ALERT_RAISED]: matchWeatherAlert,
   [EVENTS.WEATHER.ALERT_ENDED]: matchWeatherAlert,
   // energy price change of a meter (spec 8.2): a trigger with a meter matches that meter; one
