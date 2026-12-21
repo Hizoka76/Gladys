@@ -44,6 +44,7 @@ const TriggerParams = props => (
         updateTriggerProperty={props.updateTriggerProperty}
         index={props.index}
         trigger={props.trigger}
+        setVariablesTrigger={props.setVariablesTrigger}
       />
     )}
     {props.trigger.type === EVENTS.DEVICE.MULTI_STATE && (

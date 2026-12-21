@@ -92,7 +92,8 @@ const ActionCard = ({ children, ...props }) => {
         props.intl.dictionary,
         props.deviceFeatures,
         props.thermostatSchedules,
-        props.names
+        props.names,
+        get(props, 'user.language') || 'en'
       )
     : null;
   // an action declared by an external integration is titled by its manifest
@@ -162,6 +163,7 @@ const ActionCard = ({ children, ...props }) => {
                 type="button"
                 onClick={handleDelete}
                 class={cx('card-options-remove mr-4', style.cardOptionButton)}
+                data-cy={`delete-step-${path}`}
                 aria-label={
                   <Text id={isCondition ? 'editScene.deleteConditionButton' : 'editScene.deleteActionButton'} />
                 }
