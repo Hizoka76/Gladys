@@ -10,49 +10,9 @@ import MobileEditScenePage from './mobile/MobileEditScenePage';
 import LeaveConfirmSheet from './LeaveConfirmSheet';
 import { computeRunningInfo, mergeRunningScenes } from '../runningInfo';
 
-import { ACTIONS, EVENTS, WEBSOCKET_MESSAGE_TYPES } from '../../../../../server/utils/constants';
+import { ACTIONS, WEBSOCKET_MESSAGE_TYPES } from '../../../../../server/utils/constants';
 import { findMissingRequiredField, hasIntegrationSteps } from './sceneIntegrations';
 import { sortRanges } from './triggers/TimeRangesTrigger';
-import withIntlAsProp from '../../../utils/withIntlAsProp';
-
-// The variables a device trigger exposes to the actions: which device fired the scene, and
-// the values which fired it ({{triggerEvent.device_name}}, see scene.triggers.js). They are
-// derived from the trigger type instead of being declared by the trigger component, because
-// the canvas only mounts a trigger's configuration panel while its node is selected: a
-// component-declared variable would be missing from the picker until the user opened it.
-const DEVICE_TRIGGER_TYPES = [EVENTS.DEVICE.NEW_STATE, EVENTS.DEVICE.MULTI_STATE];
-
-const DEVICE_TRIGGER_VARIABLES = [
-  { name: 'device_name', labelKey: 'editScene.variables.deviceTrigger.deviceName' },
-  // The feature selector is the stable identity of what fired the scene. A condition
-  // compares it through a device picker (`deviceFeatureSelector`, see Condition.jsx)
-  // instead of free text, so renaming the device cannot break the scene the way
-  // comparing its name would.
-  {
-    name: 'device_feature',
-    labelKey: 'editScene.variables.deviceTrigger.deviceFeature',
-    data: { deviceFeatureSelector: true }
-  },
-  { name: 'last_value', labelKey: 'editScene.variables.deviceTrigger.lastValue' },
-  { name: 'previous_value', labelKey: 'editScene.variables.deviceTrigger.previousValue' }
-];
-
-// Trigger variables seen by the editor: those a trigger declared itself (an external
-// integration reads them from its manifest, a calendar trigger hardcodes them) completed
-// by the ones every device trigger exposes.
-export const buildTriggersVariables = (triggers, declaredVariables, dictionary) =>
-  (triggers || []).map((trigger, index) => {
-    if (!DEVICE_TRIGGER_TYPES.includes(trigger.type)) {
-      return declaredVariables[index] || [];
-    }
-    return DEVICE_TRIGGER_VARIABLES.map(variable => ({
-      name: variable.name,
-      type: 'device-trigger',
-      ready: true,
-      label: get(dictionary, variable.labelKey),
-      data: variable.data || {}
-    }));
-  });
 import { readSceneDraft, writeSceneDraft, removeSceneDraft } from './sceneDraft';
 import { isMobileViewport, watchMobileViewport } from '../../../utils/mobileViewport';
 import { isSheetEntryOnTop } from '../../../components/sheet/sheetHistory';
@@ -2429,7 +2389,6 @@ class EditScene extends Component {
     const hasUnsavedChanges =
       Boolean(savedSceneSnapshot && JSON.stringify(scene) !== savedSceneSnapshot) || canvasDirty;
     const savedScene = hasUnsavedChanges ? JSON.parse(savedSceneSnapshot) : scene;
-    const exposedTriggersVariables = buildTriggersVariables(scene.triggers, triggersVariables, props.intl.dictionary);
     const pageProps = {
       ...props,
       scene,
@@ -2452,12 +2411,12 @@ class EditScene extends Component {
       errorMessageFields,
       errorNonce,
       variables,
-      triggersVariables: exposedTriggersVariables,
+      triggersVariables,
       sceneIntegrations,
       deviceFeatures,
       thermostatSchedules,
       // what the summaries name: the loaded selectors, and the variables of the scene
-      names: { ...(names || {}), variables, triggersVariables: exposedTriggersVariables },
+      names: { ...(names || {}), variables, triggersVariables },
       highLightedActions,
       setVariables: this.setVariables,
       setVariablesTrigger: this.setVariablesTrigger,
@@ -2530,4 +2489,4 @@ class EditScene extends Component {
   }
 }
 
-export default connect('session,httpClient,user', {})(withIntlAsProp(EditScene));
+export default connect('session,httpClient,user', {})(EditScene);

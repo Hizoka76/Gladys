@@ -77,19 +77,6 @@ const matchExternalIntegrationSceneEvent = (self, sceneSelector, event, trigger)
   };
 };
 
-// The trigger event a device trigger puts in the scope of the scene: the raw event
-// (device_feature, last_value, previous_value...) plus the name of the device the feature
-// belongs to. A scene fired by several sensors has no other way to tell which one fired:
-// the event only carries a feature selector, which is not what a message shows a user.
-// A feature or a device missing from RAM (deleted while the scene was running, state
-// forged by hand) must not throw here: checkTrigger runs synchronously over every scene,
-// so an exception would silently kill the triggers of all the others.
-const buildDeviceTriggerEvent = (self, event) => {
-  const deviceFeature = self.stateManager.get('deviceFeature', event.device_feature);
-  const device = deviceFeature ? self.stateManager.get('deviceById', deviceFeature.device_id) : null;
-  return { ...event, device_name: device ? device.name : null };
-};
-
 const matchDeviceNewState = (self, sceneSelector, event, trigger) => {
   // Multi-select triggers store their features in `device_features`, legacy triggers
   // a single one in `device_feature`. The trigger matches as soon as the event concerns
@@ -232,13 +219,8 @@ const matchDeviceMultiState = (self, sceneSelector, event, trigger) => {
 };
 
 const triggersFunc = {
-  // A matching device trigger returns the enriched trigger event: checkTrigger uses an
-  // object returned by a checker as the triggerEvent the actions see, a falsy value means
-  // the trigger did not match.
-  [EVENTS.DEVICE.NEW_STATE]: (self, sceneSelector, event, trigger) =>
-    matchDeviceNewState(self, sceneSelector, event, trigger) && buildDeviceTriggerEvent(self, event),
-  [EVENTS.DEVICE.MULTI_STATE]: (self, sceneSelector, event, trigger) =>
-    matchDeviceMultiState(self, sceneSelector, event, trigger) && buildDeviceTriggerEvent(self, event),
+  [EVENTS.DEVICE.NEW_STATE]: matchDeviceNewState,
+  [EVENTS.DEVICE.MULTI_STATE]: matchDeviceMultiState,
   [EVENTS.TIME.CHANGED]: (self, sceneSelector, event, trigger) => {
     if (event.key !== trigger.key) {
       return false;

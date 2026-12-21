@@ -4,7 +4,6 @@ import cx from 'classnames';
 import Select from '../../../../../components/form/Select';
 import update from 'immutability-helper';
 
-import SelectDeviceFeature from '../../../../../components/device/SelectDeviceFeature';
 import DevicePickerField from '../../../../../components/device/DevicePickerField';
 import SelectDeviceFeatureValue from '../../../../../components/device/SelectDeviceFeatureValue';
 import TextWithVariablesInjected from '../../../../../components/scene/TextWithVariablesInjected';
@@ -17,10 +16,6 @@ import style from './Condition.css';
 
 const getDeviceFeature = option => (option && option.data ? option.data.deviceFeature : null);
 
-// The variable holding the selector of the feature which fired the scene: its value is
-// picked from the list of devices, never typed, so the condition compares a stable
-// identity instead of a name a rename would invalidate.
-const isDeviceFeatureSelector = option => Boolean(option && option.data && option.data.deviceFeatureSelector);
 const isSet = value => value !== undefined && value !== null && value !== '';
 
 // What a condition compares: the current state of a device, or a variable of the scene
@@ -51,14 +46,8 @@ class Condition extends Component {
 
   handleChange = selectedOption => {
     const valueOptions = getDeviceFeatureValueOptions(this.props.intl.dictionary, getDeviceFeature(selectedOption));
-    // A value typed for another variable is meaningless for the device picker, which only
-    // accepts a feature selector: it is dropped when the variable really changes, never
-    // when the same one is picked again (that would clear a valid selection).
-    const variableChanged = (selectedOption ? selectedOption.value : null) !== this.props.condition.variable;
     // If the new variable only accepts a list of values, we drop the previous value if it's not in that list
-    const shouldResetValue =
-      (isDeviceFeatureSelector(selectedOption) && variableChanged) ||
-      (Boolean(valueOptions) && !this.isValueInValueOptions(valueOptions));
+    const shouldResetValue = Boolean(valueOptions) && !this.isValueInValueOptions(valueOptions);
 
     // A condition compares either the current state of a device (`device_feature`) or a variable
     // of the scene (`variable`), never both: the attribute of the other kind is removed
@@ -78,25 +67,6 @@ class Condition extends Component {
     if (shouldResetValue) {
       this.setState({ customValue: false });
     }
-    this.props.handleConditionChange(this.props.index, newCondition);
-  };
-
-  // `SelectDeviceFeature` also calls back when it fails to resolve the saved selector
-  // (device deleted, list not loaded yet). The picker has no clear button in single mode,
-  // so a null can only come from that resolution: ignoring it keeps the saved condition
-  // instead of silently emptying it.
-  handleDeviceFeatureValueChange = deviceFeature => {
-    if (!deviceFeature) {
-      return;
-    }
-    const newCondition = update(this.props.condition, {
-      value: {
-        $set: deviceFeature.selector
-      },
-      evaluate_value: {
-        $set: undefined
-      }
-    });
     this.props.handleConditionChange(this.props.index, newCondition);
   };
 
@@ -361,7 +331,6 @@ class Condition extends Component {
     const selectedOption = this.getSelectedOption();
     const valueOptions = this.getValueOptions(selectedOption);
     const showValueOptions = this.shouldDisplayValueOptions(valueOptions, customValue);
-    const showDeviceFeaturePicker = isDeviceFeatureSelector(selectedOption);
     return (
       <div>
         <div class="row">
@@ -428,20 +397,14 @@ class Condition extends Component {
                   <Text id="global.requiredField" />
                 </span>
               </label>
-              {showDeviceFeaturePicker && (
-                <SelectDeviceFeature
-                  value={props.condition.value}
-                  onDeviceFeatureChange={this.handleDeviceFeatureValueChange}
-                />
-              )}
-              {!showDeviceFeaturePicker && showValueOptions && (
+              {showValueOptions && (
                 <SelectDeviceFeatureValue
                   options={valueOptions}
                   value={props.condition.value}
                   updateValue={this.handleValueOptionChange}
                 />
               )}
-              {!showDeviceFeaturePicker && !showValueOptions && (
+              {!showValueOptions && (
                 <Localizer>
                   <TextWithVariablesInjected
                     text={
